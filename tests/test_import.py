@@ -121,3 +121,84 @@ class ImportUsageTest(ShelfTestCase):
 
         self.assertEqual(result.returncode, 2)
         self.assertIn("usage: shelf import", result.stderr)
+
+
+class ImportDuplicateTest(ImportTestCase):
+    def test_a_book_already_on_the_shelf_is_skipped(self):
+        self.shelf("add", "Dune", "Frank Herbert", "--status", "reading")
+        csv_file = self.write_csv("title,author\nDune,Frank Herbert\nEmma,Jane Austen\n")
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            'Skipped "Dune" by Frank Herbert: already on your shelf',
+            "Added #2 [to-read] Emma by Jane Austen",
+            "Imported 1 book, skipped 1 duplicate.",
+        ])
+        self.assertEqual(self.titles_on_shelf(), ["Dune", "Emma"])
+        listed = self.shelf("list", "--status", "reading")
+        self.assertEqual(listed.stdout, "#1 [reading] Dune by Frank Herbert\n")
+
+    def test_a_row_repeated_in_the_file_is_added_once_in_file_order(self):
+        csv_file = self.write_csv(
+            "title,author\n"
+            "Piranesi,Susanna Clarke\n"
+            "Dune,Frank Herbert\n"
+            "Piranesi,Susanna Clarke\n"
+            "Emma,Jane Austen\n"
+        )
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "Added #1 [to-read] Piranesi by Susanna Clarke",
+            "Added #2 [to-read] Dune by Frank Herbert",
+            'Skipped "Piranesi" by Susanna Clarke: already on your shelf',
+            "Added #3 [to-read] Emma by Jane Austen",
+            "Imported 3 books, skipped 1 duplicate.",
+        ])
+        self.assertEqual(self.titles_on_shelf(), ["Piranesi", "Dune", "Emma"])
+
+    def test_importing_the_same_file_twice_adds_nothing_the_second_time(self):
+        csv_file = self.write_csv("title,author\nDune,Frank Herbert\nEmma,Jane Austen\n")
+        self.shelf("import", csv_file)
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[-1], "Imported 0 books, skipped 2 duplicates.")
+        self.assertEqual(self.titles_on_shelf(), ["Dune", "Emma"])
+
+    def test_only_an_exact_title_and_author_match_is_a_duplicate(self):
+        self.shelf("add", "Dune", "Frank Herbert")
+        csv_file = self.write_csv(
+            "title,author\n"
+            "Dune,Brian Herbert\n"
+            "dune,Frank Herbert\n"
+            " Dune , Frank Herbert \n"
+        )
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "Added #2 [to-read] Dune by Brian Herbert",
+            "Added #3 [to-read] dune by Frank Herbert",
+            'Skipped "Dune" by Frank Herbert: already on your shelf',
+            "Imported 2 books, skipped 1 duplicate.",
+        ])
+
+    def test_a_file_of_only_duplicates_imports_nothing_and_succeeds(self):
+        self.shelf("add", "Dune", "Frank Herbert")
+        before = self.shelf_path.read_text()
+        csv_file = self.write_csv("title,author\nDune,Frank Herbert\nDune,Frank Herbert\n")
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[-1], "Imported 0 books, skipped 2 duplicates.")
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(self.titles_on_shelf(), ["Dune"])
+        self.assertEqual(self.shelf_path.read_text(), before)

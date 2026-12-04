@@ -11,7 +11,7 @@ Branch: `s2-import-books`
 ## Status
 
 - [x] Task 1: Import new books from the CSV (commit `5a76acf`)
-- [ ] Task 2: Skip and report duplicates (not started)
+- [x] Task 2: Skip and report duplicates (done)
 
 ## Decisions
 
@@ -19,7 +19,7 @@ Branch: `s2-import-books`
 | --- | --- | --- |
 | Duplicate handling | Skip the row, report it, exit 0 (option 1) | Doug chose option 1 |
 | What counts as a duplicate | Exact title and author already on the shelf | Doug's request |
-| Rows repeated within the same file | Also duplicates: added once, then skipped | Claude's proposal, not yet confirmed |
+| Rows repeated within the same file | Also duplicates: added once, then skipped | Doug confirmed |
 | Matching | Case-sensitive, after trimming spaces | Claude's default, not objected to |
 | Status of imported books | `to-read` | Claude's default, not objected to |
 | Bad header or bad row | Exit 1, nothing imported | Claude's default, not objected to |
@@ -46,7 +46,10 @@ Commit `5a76acf` on `s2-import-books`.
   without exactly a non-empty title and author (the message names the line).
 - Tests: `tests/test_import.py`, 10 tests. Full suite: 28 tests, OK.
 
-## Task 2: Skip and report duplicates (not started)
+## Task 2: Skip and report duplicates (done)
+
+Full suite: 33 tests, OK. Importing `books.csv` twice onto a temporary
+shelf gave exactly the output below.
 
 - In `run`, keep a set of the `(title, author)` pairs already on the shelf.
   A row whose pair is in the set is skipped. Each added book joins the set,

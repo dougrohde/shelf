@@ -26,18 +26,31 @@ def run(args: argparse.Namespace, store: Store) -> int:
     rows = read_rows(Path(args.file))
     books = store.load()
     next_id = max((book.id for book in books), default=0) + 1
-    added = []
+    # A row is a duplicate when its exact title and author are already on
+    # the shelf, including books added earlier in this import.
+    seen = {(book.title, book.author) for book in books}
+    lines = []
+    added = skipped = 0
     for title, author in rows:
+        if (title, author) in seen:
+            lines.append(f'Skipped "{title}" by {author}: already on your shelf')
+            skipped += 1
+            continue
+        seen.add((title, author))
         book = Book(id=next_id, title=title, author=author)
         next_id += 1
         books.append(book)
-        added.append(book)
+        lines.append(f"Added {book}")
+        added += 1
     # Save once, after the whole file has been read, so a bad file
     # never leaves half an import behind.
     store.save(books)
-    for book in added:
-        print(f"Added {book}")
-    print(f"Imported {count(len(added), 'book')}.")
+    for line in lines:
+        print(line)
+    summary = f"Imported {count(added, 'book')}"
+    if skipped:
+        summary += f", skipped {count(skipped, 'duplicate')}"
+    print(f"{summary}.")
     return 0
 
 
